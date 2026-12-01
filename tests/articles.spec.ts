@@ -1,4 +1,10 @@
-import { test, expect, Page, Locator } from "@playwright/test";
+import {
+    test,
+    expect,
+    Page,
+    Locator,
+    APIRequestContext,
+} from "@playwright/test";
 import {
     uniqueUser,
     uniqueEmail,
@@ -13,6 +19,7 @@ import {
     getFeedbackPageLocators,
     FeedbackPageLocators,
 } from "../helpers/feedback-page";
+import { link } from "fs";
 
 test.describe("Registration", { tag: "@auth" }, () => {
     test("Registration with unique credentials", async ({ page }) => {
@@ -305,3 +312,96 @@ test.describe("globalSetup is used", async () => {
         await expect(page.getByTestId("nav-profile")).toHaveText("olena");
     });
 });
+
+test.describe("api tests", async () => {
+    test("Register user via API", async ({
+        request,
+        baseURL,
+        context,
+        page,
+    }) => {
+        const userName = uniqueUser();
+        const email = uniqueEmail(userName);
+
+        const response = await request.post("/api/users", {
+            data: {
+                user: { username: userName, email: email, password: "123456" },
+            },
+            failOnStatusCode: true,
+        });
+        const json = await response.json();
+        const token = json.user.token;
+        expect(token).toBeTruthy();
+
+        const localStorage = createLocalStorage(baseURL!, token);
+        await context.setStorageState(localStorage);
+        // BUG: can not open directly
+        // await page.goto("/articles/settings");
+        await page.goto(`/articles/profile/${userName}`);
+        await page.waitForURL(`/articles/profile/${userName}`);
+        await page.getByRole("link", { name: "Edit profile" }).click();
+        await page.waitForURL("/articles/settings");
+
+        const imgUrl =
+            "https://i.pinimg.com/474x/f5/a2/74/f5a274c61bdcca54f3c33ac0cd9eb48b.jpg";
+        await page.getByTestId("settings-image").fill(imgUrl);
+        await page.getByTestId("settings-submit").click();
+
+        await page.waitForURL(`/articles/profile/${userName}`);
+        await expect(
+            page.getByTestId("profile-page").locator("img"),
+        ).toBeVisible();
+        await expect(
+            page.getByTestId("profile-page").locator("img"),
+        ).toHaveAttribute("src", imgUrl);
+        await expect
+            .poll(
+                () =>
+                    page
+                        .getByTestId("profile-page")
+                        .locator("img")
+                        .evaluate(
+                            (img: HTMLImageElement) =>
+                                img.complete && img.naturalWidth > 0,
+                        ),
+                { message: "Image should be loaded" },
+            )
+            .toBe(true);
+
+        await page.getByRole("link", { name: "Edit profile" }).click();
+        await page.waitForURL("/articles/settings");
+
+        await expect(
+            page.getByTestId("settings-avatar-preview").locator("img"),
+        ).toBeVisible();
+        await expect(
+            page.getByTestId("settings-avatar-preview").locator("img"),
+        ).toHaveAttribute("src", imgUrl);
+        await expect(page.getByTestId("settings-image")).toHaveValue(imgUrl);
+        await expect
+            .poll(
+                () =>
+                    page
+                        .getByTestId("settings-avatar-preview")
+                        .locator("img")
+                        .evaluate(
+                            (img: HTMLImageElement) =>
+                                img.complete && img.naturalWidth > 0,
+                        ),
+                { message: "Image should be loaded" },
+            )
+            .toBe(true);
+    });
+});
+
+function createLocalStorage(baseUrl: string, token: string) {
+    return {
+        cookies: [],
+        origins: [
+            {
+                origin: new URL(baseUrl!).origin,
+                localStorage: [{ name: "qa-dojo.token", value: token }],
+            },
+        ],
+    };
+}
