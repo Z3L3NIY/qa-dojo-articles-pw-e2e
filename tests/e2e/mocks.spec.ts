@@ -50,9 +50,10 @@ test("Change article data before sending it to a server", async ({
 });
 
 test("Prepared list pf articles received", async ({ page, user, login }) => {
+    const mockArticleTitle = "Prepared mock title";
     const mockArticle = {
         slug: "prepared-mock-title",
-        title: "Prepared mock title",
+        title: mockArticleTitle,
         description: "description",
         body: "just testing",
         tagList: ["playwright", "mocks"],
@@ -89,7 +90,7 @@ test("Prepared list pf articles received", async ({ page, user, login }) => {
     page.goto("/articles");
     await page.waitForURL("/articles");
     await page.waitForResponse("**/api/articles?**");
-    // await expect(page.getByTestId("article-title")).toHaveText(
-    //     mockArticleTitle,
-    // );
+    await expect(page.getByTestId("preview-title")).toHaveText(
+        mockArticleTitle,
+    );
 });
