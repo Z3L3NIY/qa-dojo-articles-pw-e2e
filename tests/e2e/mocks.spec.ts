@@ -24,15 +24,14 @@ test("Change article data before sending it to a server", async ({
         (url) => url.pathname === "/api/articles",
         async (route, request) => {
             if (request.method() === "POST") {
-                await route.continue({
-                    postData: postData,
-                });
+                await route.continue({ postData });
+            } else {
+                await route.continue();
             }
         },
     );
 
-    page.goto("/articles/editor");
-    await page.waitForURL("/articles/editor");
+    await page.goto("/articles/editor");
     await createArticle(
         page,
         formArticleTitle,
@@ -49,7 +48,7 @@ test("Change article data before sending it to a server", async ({
     );
 });
 
-test("Prepared list pf articles received", async ({ page, user, login }) => {
+test("Prepared list of articles received", async ({ page, login }) => {
     const mockArticleTitle = "Prepared mock title";
     const mockArticle = {
         slug: "prepared-mock-title",
@@ -76,20 +75,18 @@ test("Prepared list pf articles received", async ({ page, user, login }) => {
     await page.route(
         (url) => url.pathname === "/api/articles",
         async (route, request) => {
-            const response = await route.fetch();
             if (request.method() === "GET") {
                 await route.fulfill({
-                    status: 200,
                     json: { articles: [mockArticle], articlesCount: 1 },
-                    headers: response.headers(),
                 });
+            } else {
+                await route.continue();
             }
         },
     );
 
-    page.goto("/articles");
-    await page.waitForURL("/articles");
-    await page.waitForResponse("**/api/articles?**");
+    await page.goto("/articles");
+    await expect(page.getByTestId("preview-title")).toHaveCount(1);
     await expect(page.getByTestId("preview-title")).toHaveText(
         mockArticleTitle,
     );
